@@ -1,6 +1,6 @@
 # HomeEgg system specification
 
-Version 0.1 (December 2026). This is the contract between the three parts of HomeEgg: the **relay** on the Homebridge box, the **MQTT broker**, and the **puck**. If you change one side, change the other and update this file.
+Version 0.2 (December 2026). This is the contract between the three parts of HomeEgg: the **relay** on the Homebridge box, the **MQTT broker**, and the **puck**. If you change one side, change the other and update this file.
 
 Contents
 
@@ -193,7 +193,7 @@ The relay republishes at least every `POLL_SECONDS` even when nothing changes, s
 }
 ```
 
-`wake` is one of `power_on`, `motion`, `touch`, `heartbeat`. `low_battery` is true at 15% or less. `battery_pct` is -1 if no battery is detected.
+`wake` is one of `power_on`, `motion`, `touch`, `heartbeat`. Also included: `motion` (the sensitivity setting) and `motion_shown` / `motion_skipped` (wake counters since the battery was last connected). `low_battery` is true at 15% or less. `battery_pct` is -1 if no battery is detected.
 
 ### 4.3 Relay presence
 
@@ -237,14 +237,15 @@ simplipy reports a `SystemStates` value. The relay maps it like this:
 
 ```
 deep sleep ──motion (GPIO0 low)──► boot
-   ▲                                │ backlight off, read battery
+   ▲                                │ motion sensitivity check (7.3); too brief ─► back to sleep
+   │                                │ backlight off, read battery
    │                                │ draw last state from sleep memory (instant)
    │                                │ Wi-Fi (auto) ─► NTP if older than 1 day ─► MQTT
    │                                │ wait ≤2.5 s for retained state ─► redraw
    │                                │ publish status; check cmd
    │                                ▼
    │                          awake loop: 10 s, extended by motion up to 60 s
-   │                          pulse animations, long press = debug panel
+   │                          pulse animations, swipe for Settings and Debug
    └──── save sleep memory ◄────────┘
             also wakes every 360 min with the screen off to report battery
 ```
@@ -263,12 +264,46 @@ The puck shows OFFLINE when any of these is true:
 
 If the puck's clock is not set yet (no NTP since power-on), staleness is not judged.
 
-### 7.3 Touch
+### 7.3 Motion sensitivity
 
-- **Long press (1.5 s):** toggle a debug panel showing Wi-Fi signal, IP address, battery voltage, age of the last update, firmware version and boot count. Stays up for 60 s.
-- **Touch to wake:** off by default (`HOMEEGG_TOUCH_WAKE = 0`), because the touch controller's sleep current is not measured yet.
+The AM312 has no sensitivity adjustment, so HomeEgg filters in software. After a motion wake, with the screen still dark, the sensor must keep reporting motion for a set time, or trigger a second time, before the screen turns on:
 
-### 7.4 Puck configuration (`settings.toml`)
+| Setting | Motion must last | Effect |
+|---|---|---|
+| High | nothing extra | Screen on as soon as the board boots |
+| Medium (default) | 1.5 s | Filters a single brief movement; screen appears a moment later |
+| Low | 3 s | Only someone who stays in front of it |
+
+The sensor holds its output for about 2 s after the last movement and the board takes about 1 s to boot, which is why these values work. Both numbers are to be confirmed on the bench. A filtered wake goes back to sleep without lighting the screen or using Wi-Fi, and is counted as `motion_skipped`. Wi-Fi keeps connecting in the background during the check, so the delay before fresh data barely changes.
+
+To physically shorten the range as well, cover part of the sensor lens (a printed hood is a possible add-on).
+
+### 7.4 Pages and touch
+
+Swipe left and right to move between three pages. The coloured ring keeps showing the alarm state on every page.
+
+```
+ STATUS  ──swipe left──►  SETTINGS  ──swipe left──►  DEBUG
+         ◄──swipe right──           ◄──swipe right──
+```
+
+- **Status:** the lock, mode and battery (section 8).
+- **Settings:** four rows; tap a row to step through its values. Changes apply right away (brightness) or from the next wake, and are saved to flash (`microcontroller.nvm`) when the puck goes to sleep, so they survive battery changes. A value set here wins over `settings.toml`.
+
+  | Row | Values |
+  |---|---|
+  | Motion | High, Medium, Low |
+  | Brightness | 25, 50, 75, 100% |
+  | Screen time | 5, 10, 20, 30 s |
+  | Tap to wake | Off, On |
+
+- **Debug:** Wi-Fi network and signal, IP address, MQTT and relay status, age of the last update, alarm view, battery voltage and percentage, wake reason and boot count, motion shown/skipped counts, firmware version and free memory. Refreshes every second.
+
+Any touch keeps the screen on for 20 s. Every wake starts on the Status page. Gestures: a swipe is at least 70 px sideways and mostly horizontal; a tap moves less than 25 px and lasts under 0.6 s.
+
+**Touch to wake** is off by default, because the touch controller's sleep current is not measured yet.
+
+### 7.5 Puck configuration (`settings.toml`)
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -278,13 +313,16 @@ If the puck's clock is not set yet (no NTP since power-on), staleness is not jud
 | `HOMEEGG_MQTT_HOST`, `HOMEEGG_MQTT_PORT` | | Broker |
 | `HOMEEGG_MQTT_USER`, `HOMEEGG_MQTT_PASSWORD` | empty | Broker credentials |
 | `HOMEEGG_TOPIC_*` | as section 4 | Must match the relay |
+| `HOMEEGG_MOTION_SENSITIVITY` | medium | high, medium or low (7.3) |
 | `HOMEEGG_AWAKE_S` | 10 | Screen time per wake |
 | `HOMEEGG_STALE_AFTER_S` | 180 | Older data shows OFFLINE |
-| `HOMEEGG_BRIGHTNESS` | 80 | 0 to 100 |
+| `HOMEEGG_BRIGHTNESS` | 75 | 25, 50, 75 or 100 |
 | `HOMEEGG_HEARTBEAT_MIN` | 360 | Headless battery report interval; 0 disables |
 | `HOMEEGG_TOUCH_WAKE` | 0 | 1 lets a tap wake it |
 | `HOMEEGG_UPDATE_WINDOW_MIN` | 10 | How long update mode stays awake |
 | `HOMEEGG_DEV_MODE` | 0 | 1 never sleeps |
+
+The four settings on the Settings page (motion, brightness, screen time, tap to wake) can be changed on the puck; those values win over this file. Other values snap to the nearest allowed one.
 
 ## 8. Screens
 
@@ -360,6 +398,9 @@ The puck already publishes `homeegg/puck/status`. To show it in Apple Home, add 
 | A11 | Battery at 10% or less | Red battery bar; `low_battery: true` (from 15%) |
 | A12 | Pull power while showing a state, restore | Boots to OFFLINE, then real state; never a stale green |
 | A13 | Measure sleep current | Below 0.5 mA |
+| A14 | Wave briefly at the edge of range on Medium | Screen stays dark; `motion_skipped` goes up |
+| A15 | Swipe left, left, right | Settings, Debug, Settings |
+| A16 | Change a setting, pull the battery, reconnect | Setting kept |
 
 ## 14. Open questions
 

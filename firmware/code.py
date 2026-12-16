@@ -6,6 +6,7 @@
 #
 # Settings live in settings.toml (copy settings.toml.example).
 
+import gc
 import os
 import time
 import board
@@ -15,6 +16,7 @@ from homeegg import hw
 hw.set_brightness(0)   # stay dark until our own screen is drawn
 
 from homeegg import __version__, logic
+from homeegg import layout as L
 from homeegg.ui import UI
 from homeegg.net import Net
 
@@ -38,22 +40,27 @@ CFG = {
     "topic_cmd":     setting("HOMEEGG_TOPIC_CMD", "homeegg/puck/cmd"),
     "topic_status":  setting("HOMEEGG_TOPIC_STATUS", "homeegg/puck/status"),
     "awake_s":       setting("HOMEEGG_AWAKE_S", 10),
+    "motion":        setting("HOMEEGG_MOTION_SENSITIVITY", "medium"),
     "stale_after_s": setting("HOMEEGG_STALE_AFTER_S", 180),
-    "brightness":    setting("HOMEEGG_BRIGHTNESS", 80),
+    "brightness":    setting("HOMEEGG_BRIGHTNESS", 75),
     "heartbeat_min": setting("HOMEEGG_HEARTBEAT_MIN", 360),
     "touch_wake":    setting("HOMEEGG_TOUCH_WAKE", 0),
     "update_min":    setting("HOMEEGG_UPDATE_WINDOW_MIN", 10),
     "dev_mode":      setting("HOMEEGG_DEV_MODE", 0),
 }
 
-MAX_AWAKE_S = 60      # motion can keep the screen on, up to this long
-DEBUG_AWAKE_S = 60    # the debug panel stays up this long
-LONG_PRESS_S = 1.5
+MAX_AWAKE_S = 60      # motion can keep the status screen on, up to this long
+PAGE_IDLE_S = 20      # after the last touch, the screen stays on this long
 
 mem = hw.load_memory()
 mem["boots"] = mem.get("boots", 0) + 1
 wake = hw.wake_reason()
 pir = hw.Pir()
+
+# Settings changed on the device win over settings.toml.
+saved = hw.load_settings()
+SET = logic.effective_settings(CFG, saved)
+settings_dirty = False
 
 # Read the battery before the backlight loads it.
 volts = hw.battery_volts()
@@ -70,6 +77,9 @@ def status_payload(net):
         "wake": wake,
         "fw": __version__,
         "boots": mem["boots"],
+        "motion": SET["motion"],
+        "motion_shown": mem.get("shown", 0),
+        "motion_skipped": mem.get("skipped", 0),
         "ts": int(time.time()),
     }
 
@@ -112,19 +122,43 @@ def update_mode(ui, net):
         time.sleep(0.2)
 
 
-def debug_text(net):
+def motion_is_real():
+    """Apply the motion sensitivity setting before lighting the screen."""
+    mc = logic.MotionConfirm(logic.confirm_seconds(SET["motion"]), time.monotonic())
+    while mc.update(pir.active, time.monotonic()) is None:
+        time.sleep(0.05)          # Wi-Fi keeps connecting in the background meanwhile
+    key = "shown" if mc.result else "skipped"
+    mem[key] = mem.get(key, 0) + 1
+    if not mc.result:
+        print("[motion] too brief for sensitivity '%s'; back to sleep" % SET["motion"])
+    return mc.result
+
+
+def debug_lines(net):
     view, _ = current_view()
     state = mem.get("state") or {}
-    age = int(time.time() - state.get("ts", 0)) if state.get("ts") else -1
-    return "\n".join((
-        "HomeEgg v%s" % __version__,
-        "Wake: %s   Boots: %d" % (wake, mem["boots"]),
-        "Wi-Fi: %d dBm" % net.rssi,
-        "IP: %s" % net.ip,
-        "Battery: %.2f V (%d%%)" % (volts, pct),
-        "View: %s" % view,
-        "State age: %s" % ("%d s" % age if age >= 0 else "-"),
-    ))
+    ts = state.get("ts", 0)
+    return logic.debug_lines({
+        "ssid": net.ssid, "rssi": net.rssi, "ip": net.ip,
+        "mqtt": net.mqtt_ok, "relay": mem.get("relay"),
+        "age_s": int(time.time() - ts) if ts and time.time() > logic.CLOCK_VALID else -1,
+        "view": view, "volts": volts, "pct": pct,
+        "wake": wake, "boots": mem["boots"],
+        "shown": mem.get("shown", 0), "skipped": mem.get("skipped", 0),
+        "fw": __version__, "mem_k": gc.mem_free() // 1024,
+    })
+
+
+def change_setting(ui, row):
+    global settings_dirty
+    key = logic.SETTING_KEYS[row]
+    SET[key] = logic.next_value(key, SET[key])
+    settings_dirty = True
+    ui.flash_row(row)
+    ui.set_settings(SET)
+    if key == "brightness":
+        hw.set_brightness(SET["brightness"] / 100)
+    print("[settings] %s = %s" % (key, SET[key]))
 
 
 def awake():
@@ -134,7 +168,7 @@ def awake():
     view, left = current_view()
     ui.show(view, left)
     ui.set_note("Updating...")
-    hw.set_brightness(CFG["brightness"] / 100)
+    hw.set_brightness(SET["brightness"] / 100)
 
     net = Net(CFG, idle=ui.tick)
     connected = net.connect_wifi() and net.connect_mqtt()
@@ -152,9 +186,10 @@ def awake():
         ui.set_note("No Wi-Fi")
 
     touch = hw.Touch()
+    gestures = logic.Gestures()
+    ui.set_settings(SET)
     start = time.monotonic()
-    until = start + CFG["awake_s"]
-    pressed_since = None
+    until = start + SET["awake_s"]
     last_render = 0
     while CFG["dev_mode"] or time.monotonic() < until:
         now = time.monotonic()
@@ -162,28 +197,33 @@ def awake():
         if net.take_changed():
             remember(net)
             last_render = 0
-        if now - last_render > 0.5:           # keeps the countdown ticking
-            if not ui.debug_visible:
-                view, left = current_view()
-                ui.show(view, left)
-                if not connected:
-                    ui.set_note("No Wi-Fi")
+        if now - last_render > (0.5 if ui.page == "status" else 1.0):
+            view, left = current_view()
+            ui.show(view, left)             # the ring shows the alarm on every page
+            if not connected:
+                ui.set_note("No Wi-Fi")
+            if ui.page == "debug":
+                ui.set_debug_lines(debug_lines(net))
             last_render = now
-        if pir.active and not ui.debug_visible:
+        if pir.active and ui.page == "status":
             until = min(max(until, now + 3), start + MAX_AWAKE_S)
-        # long press toggles the debug panel
-        if touch.pressed():
-            if pressed_since is None:
-                pressed_since = now
-            elif now - pressed_since > LONG_PRESS_S:
-                show = not ui.debug_visible
-                ui.set_debug(show, debug_text(net) if show else None)
-                until = now + (DEBUG_AWAKE_S if show else 3)
-                pressed_since = now + 10      # one toggle per press
-        else:
-            pressed_since = None
+
+        pressed, x, y = touch.read()
+        g = gestures.update(pressed, x, y, now)
+        if pressed or g:
+            until = max(until, now + PAGE_IDLE_S)
+        if g in ("left", "right"):
+            page = logic.next_page(ui.page, g)
+            if page != ui.page:
+                ui.set_page(page)
+                last_render = 0
+        elif g and g[0] == "tap" and ui.page == "settings":
+            row = L.row_at(g[1], g[2])
+            if row is not None:
+                change_setting(ui, row)
+
         ui.tick()
-        time.sleep(0.03)
+        time.sleep(0.02)
 
     net.shutdown()
 
@@ -191,7 +231,7 @@ def awake():
 try:
     if wake == "heartbeat":
         heartbeat()
-    else:
+    elif wake != "motion" or motion_is_real():
         awake()
 except Exception as e:  # noqa: BLE001 - always fall through to sleep
     print("[homeegg] error:", e)
@@ -200,4 +240,6 @@ except Exception as e:  # noqa: BLE001 - always fall through to sleep
     time.sleep(2)
 finally:
     hw.save_memory(mem)
-    hw.deep_sleep(pir, CFG["heartbeat_min"], bool(CFG["touch_wake"]))
+    if settings_dirty:
+        hw.save_settings(SET)
+    hw.deep_sleep(pir, CFG["heartbeat_min"], bool(SET["touch_wake"]))

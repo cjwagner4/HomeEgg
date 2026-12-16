@@ -86,6 +86,6 @@ JST 1.25 batteries are not standardised. Before plugging in, check that the batt
 
 ## Notes for builders
 
-- The touch controller's auto-sleep is disabled at boot so a long press always registers.
+- The touch controller's auto-sleep is disabled at boot so taps and swipes always register.
 - The on-board buzzer (on the expander) is not used.
 - If you use a different PIR with an active-low output, skip the transistor and wire OUT straight to GPIO0.

@@ -10,7 +10,7 @@ firmware/
   settings.toml.example   copy to CIRCUITPY/settings.toml
   requirements.txt        Adafruit libraries (for circup)
   lib/homeegg/
-    logic.py              state, views, countdown, battery curve, sleep memory (pure Python, tested on desktop)
+    logic.py              state, views, settings, motion filter, gestures, pages (pure Python, tested on desktop)
     layout.py             screen geometry and colours (shared with tools/preview_screens.py)
     ui.py                 drawing with displayio and vectorio
     hw.py                 motion sensor, touch, battery, backlight, deep sleep
@@ -42,7 +42,7 @@ firmware/
 - **Serial console:** `screen /dev/ttyACM0 115200` (or the Mu or Thonny editor). Every wake prints a line like `[homeegg] v0.1.0 wake=motion boots=12 battery=3.97V (72%)`.
 - **Stay awake:** set `HOMEEGG_DEV_MODE = 1` while editing. Otherwise the board sleeps after 10 s and the drive disappears.
 - **Ctrl-C** in the console stops `code.py` and gives a Python prompt.
-- **Debug panel:** long-press the screen for 1.5 s.
+- **Settings and Debug pages:** swipe left from the status screen. If taps land in the wrong place, flip `TOUCH_SWAP_XY` / `TOUCH_FLIP_X` / `TOUCH_FLIP_Y` at the top of `hw.py`.
 - **Try every screen:** run `python3 relay/homeegg_relay.py demo` on any machine that can reach the broker.
 - **Desktop tests:** `pytest tests` checks the shared logic without hardware.
 - **Screen previews:** `python3 tools/preview_screens.py` redraws `docs/images/screens` from `layout.py`.

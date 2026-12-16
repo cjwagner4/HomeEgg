@@ -48,6 +48,17 @@ class Net:
             return 0
 
     @property
+    def ssid(self):
+        try:
+            return wifi.radio.ap_info.ssid
+        except AttributeError:
+            return "-"
+
+    @property
+    def mqtt_ok(self):
+        return self.mqtt is not None
+
+    @property
     def ip(self):
         return str(wifi.radio.ipv4_address) if wifi.radio.connected else "-"
 

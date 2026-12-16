@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "firmware" / "lib"))
 from homeegg import layout as L  # noqa: E402
+from homeegg import logic  # noqa: E402
 
 OUT = ROOT / "docs" / "images" / "screens"
 
@@ -24,7 +25,7 @@ def rgb(c):
     return ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
 
 
-def text(img, s, cx, cy, scale, color):
+def text(img, s, cx, cy, scale, color, anchor_x=0.5):
     if not s.strip():
         return
     font = ImageFont.load_default()
@@ -32,7 +33,57 @@ def text(img, s, cx, cy, scale, color):
     small = Image.new("RGBA", (w, 14), (0, 0, 0, 0))
     ImageDraw.Draw(small).text((1, 1), s, font=font, fill=rgb(color))
     big = small.resize((w * scale, 14 * scale), Image.NEAREST)
-    img.alpha_composite(big, (int(cx - big.width / 2), int(cy - big.height / 2)))
+    img.alpha_composite(big, (int(cx - big.width * anchor_x), int(cy - big.height / 2)))
+
+
+def ring(d, color):
+    d.ellipse([L.CX - L.RING_OUTER, L.CY - L.RING_OUTER, L.CX + L.RING_OUTER, L.CY + L.RING_OUTER], fill=rgb(color))
+    d.ellipse([L.CX - L.RING_INNER, L.CY - L.RING_INNER, L.CX + L.RING_INNER, L.CY + L.RING_INNER], fill=(0, 0, 0))
+
+
+def dots(d, page):
+    n = len(logic.PAGES)
+    for i, name in enumerate(logic.PAGES):
+        x = L.CX + (i - (n - 1) / 2) * L.DOT_GAP
+        c = L.COLORS["white"] if name == page else L.COLORS["dim"]
+        d.ellipse([x - L.DOT_R, L.DOTS_Y - L.DOT_R, x + L.DOT_R, L.DOTS_Y + L.DOT_R], fill=rgb(c))
+
+
+def round_mask(img):
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, L.W - 1, L.H - 1], fill=255)
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.paste(img, (0, 0), mask)
+    return out
+
+
+def render_settings(values, ring_view="away", tapped=None):
+    img = Image.new("RGBA", (L.W, L.H), (0, 0, 0, 255))
+    d = ImageDraw.Draw(img)
+    ring(d, L.COLORS[L.VIEW_STYLE[ring_view][0]])
+    text(img, "SETTINGS", L.CX, L.TITLE_Y, L.TITLE_SCALE, L.COLORS["white"])
+    for i, (key, label, _a, _n) in enumerate(logic.SETTINGS):
+        top = L.ROW_TOPS[i]
+        cy = top + L.ROW_H // 2
+        fill = L.dim(L.COLORS["blue"], 0.45) if i == tapped else L.COLORS["dim"]
+        d.rectangle([L.ROW_X, top, L.ROW_X + L.ROW_W - 1, top + L.ROW_H - 1], fill=rgb(fill))
+        text(img, label, L.ROW_LABEL_X, cy, L.ROW_SCALE, L.COLORS["white"], anchor_x=0)
+        text(img, logic.display_value(key, values[key]), L.ROW_VALUE_X, cy, L.ROW_SCALE, L.COLORS["blue"], anchor_x=1)
+    text(img, "Tap a row to change", L.CX, L.HINT_Y, 2, L.COLORS["note"])
+    dots(d, "settings")
+    return round_mask(img)
+
+
+def render_debug(info, ring_view="away"):
+    img = Image.new("RGBA", (L.W, L.H), (0, 0, 0, 255))
+    d = ImageDraw.Draw(img)
+    ring(d, L.COLORS[L.VIEW_STYLE[ring_view][0]])
+    text(img, "DEBUG", L.CX, L.TITLE_Y, L.TITLE_SCALE, L.COLORS["white"])
+    for i, line in enumerate(logic.debug_lines(info)):
+        y = L.DEBUG_LINE_Y0 + i * L.DEBUG_LINE_DY
+        text(img, L.fit(line, y, L.DEBUG_SCALE), L.CX, y, L.DEBUG_SCALE, L.COLORS["note"])
+    dots(d, "debug")
+    return round_mask(img)
 
 
 def render(view, note=None, battery=72, countdown=None):
@@ -88,6 +139,17 @@ def main():
     }
     for name, im in shots.items():
         im.save(OUT / f"{name}.png")
+    settings = render_settings({"motion": "medium", "brightness": 75, "awake_s": 10, "touch_wake": 0})
+    debug = render_debug({"ssid": "HomeNet", "rssi": -58, "ip": "192.168.1.42", "mqtt": True, "relay": True,
+                          "age_s": 12, "view": "away", "volts": 3.97, "pct": 72, "wake": "motion",
+                          "boots": 418, "shown": 37, "skipped": 5, "fw": "0.2.0", "mem_k": 2048})
+    settings.save(OUT / "settings.png")
+    debug.save(OUT / "debug.png")
+    pad = 24
+    pages = Image.new("RGBA", (3 * (L.W + pad) + pad, L.H + 2 * pad), (255, 255, 255, 0))
+    for i, im in enumerate((shots["away"], settings, debug)):
+        pages.alpha_composite(im, (pad + i * (L.W + pad), pad))
+    pages.save(OUT / "pages.png")
     # contact sheet
     pad = 24
     sheet = Image.new("RGBA", (3 * (L.W + pad) + pad, 2 * (L.H + pad) + pad), (255, 255, 255, 0))
@@ -99,3 +161,36 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---- Design mocks for the Homebridge linking flow (docs/linking.md) ----
+def render_message(ring_name, title, big, lines, big_scale=5, dots_page=None):
+    img = Image.new("RGBA", (L.W, L.H), (0, 0, 0, 255))
+    d = ImageDraw.Draw(img)
+    ring(d, L.COLORS[ring_name])
+    text(img, title, L.CX, 150, 3, L.COLORS[ring_name])
+    if big:
+        text(img, big, L.CX, 232, big_scale, L.COLORS["white"])
+    for i, line in enumerate(lines):
+        text(img, line, L.CX, 300 + i * 30, 2, L.COLORS["note"])
+    return round_mask(img)
+
+
+def linking_mocks():
+    out = ROOT / "docs" / "images" / "linking"
+    out.mkdir(parents=True, exist_ok=True)
+    shots = [
+        render_message("blue", "SET UP", "Wi-Fi", ["On your phone, join", "HomeEgg-4F2A", "password 58301274"]),
+        render_message("blue", "FINDING", "Hub...", ["Looking for HomeEgg", "on Homebridge"]),
+        render_message("blue", "LINK CODE", "482 913", ["Approve this code in", "Homebridge > HomeEgg"]),
+        render_message("green", "LINKED", "Done", ["Connected to", "Homebridge (raspberrypi)"]),
+    ]
+    pad = 24
+    sheet = Image.new("RGBA", (4 * (L.W + pad) + pad, L.H + 2 * pad), (255, 255, 255, 0))
+    for i, im in enumerate(shots):
+        sheet.alpha_composite(im, (pad + i * (L.W + pad), pad))
+    sheet.save(out / "puck_link_screens.png")
+
+
+if __name__ == "__main__":
+    linking_mocks()

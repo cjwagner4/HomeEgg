@@ -18,6 +18,13 @@ BAT_ADC_PIN = microcontroller.pin.GPIO4   # battery through a 200K/100K divider
 
 CST820_ADDR = 0x15
 
+# If taps land in the wrong place on the real board, flip these (bench check).
+TOUCH_SWAP_XY = False
+TOUCH_FLIP_X = False
+TOUCH_FLIP_Y = False
+
+NVM_SETTINGS_BYTES = 256   # on-device settings live in the first bytes of microcontroller.nvm
+
 
 class Pir:
     def __init__(self):
@@ -59,7 +66,7 @@ def set_brightness(fraction):
 
 
 class Touch:
-    """Minimal CST820 reader: is a finger on the glass?"""
+    """Minimal CST820 reader: finger on the glass, and where."""
 
     def __init__(self):
         self._i2c = None
@@ -79,18 +86,27 @@ class Touch:
         finally:
             self._i2c.unlock()
 
-    def pressed(self):
-        if self._i2c is None:
-            return False
-        if not self._i2c.try_lock():
-            return False
+    def read(self):
+        """Returns (pressed, x, y) in screen pixels (0-479)."""
+        if self._i2c is None or not self._i2c.try_lock():
+            return False, 0, 0
         try:
+            # 0x01: gesture, finger count, X high, X low, Y high, Y low
             self._i2c.writeto_then_readfrom(CST820_ADDR, bytes([0x01]), self._buf)
         except OSError:
-            return False
+            return False, 0, 0
         finally:
             self._i2c.unlock()
-        return self._buf[1] != 0
+        b = self._buf
+        x = ((b[2] & 0x0F) << 8) | b[3]
+        y = ((b[4] & 0x0F) << 8) | b[5]
+        if TOUCH_SWAP_XY:
+            x, y = y, x
+        if TOUCH_FLIP_X:
+            x = 479 - x
+        if TOUCH_FLIP_Y:
+            y = 479 - y
+        return b[1] != 0, x, y
 
 
 def wake_reason():
@@ -113,6 +129,22 @@ def save_memory(d):
         alarm.sleep_memory[:] = logic.encode_memory(d, len(alarm.sleep_memory))
     except ValueError as e:
         print("[mem] not saved:", e)
+
+
+def load_settings():
+    """Settings changed on the device (kept in flash, survive battery changes)."""
+    try:
+        return logic.decode_memory(microcontroller.nvm[0:NVM_SETTINGS_BYTES])
+    except (TypeError, AttributeError):
+        return {}
+
+
+def save_settings(d):
+    try:
+        microcontroller.nvm[0:NVM_SETTINGS_BYTES] = logic.encode_memory(d, NVM_SETTINGS_BYTES)
+        print("[settings] saved", d)
+    except (TypeError, AttributeError, ValueError) as e:
+        print("[settings] not saved:", e)
 
 
 def deep_sleep(pir, heartbeat_min=0, touch_wake=False):

@@ -43,8 +43,16 @@ BAT_X, BAT_Y, BAT_W, BAT_H = 180, 412, 120, 10
 BAT_LABEL_Y = 440
 BAT_SCALE = 2
 
-# Debug panel
-DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H = 70, 120, 340, 240
+# Settings and debug pages (swipe left from the status screen)
+TITLE_Y, TITLE_SCALE = 112, 3
+ROW_X, ROW_W, ROW_H = 80, 320, 48
+ROW_TOPS = (144, 200, 256, 312)       # one row per setting, top edges
+ROW_LABEL_X, ROW_VALUE_X = 96, 384    # label left-aligned, value right-aligned
+ROW_SCALE = 2
+HINT_Y = 392                          # "Tap to change"
+DEBUG_LINE_Y0, DEBUG_LINE_DY, DEBUG_LINES = 150, 26, 10
+DEBUG_SCALE = 2
+DOTS_Y, DOT_R, DOT_GAP = 428, 6, 24   # page indicator
 
 # view -> (colour, lock open?, label, pulse period in ms or 0)
 VIEW_STYLE = {
@@ -72,3 +80,27 @@ def dim(color, factor=0.25):
     g = int(((color >> 8) & 0xFF) * factor)
     b = int((color & 0xFF) * factor)
     return (r << 16) | (g << 8) | b
+
+
+def row_at(x, y):
+    """Which settings row (0-3) a tap at (x, y) hits, or None."""
+    if not ROW_X <= x < ROW_X + ROW_W:
+        return None
+    for i, top in enumerate(ROW_TOPS):
+        if top <= y < top + ROW_H:
+            return i
+    return None
+
+
+def chars_that_fit(y, scale, radius=RING_INNER - 6):
+    """How many terminalio characters fit across the round screen at height y."""
+    dy = abs(y - CY)
+    if dy >= radius:
+        return 0
+    half = (radius * radius - dy * dy) ** 0.5
+    return int(2 * half / (6 * scale))
+
+
+def fit(text, y, scale):
+    n = chars_that_fit(y, scale)
+    return text if len(text) <= n else text[:max(0, n - 1)] + "~"

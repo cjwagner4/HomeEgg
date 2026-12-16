@@ -167,3 +167,169 @@ def decode_memory(buf):
         return d if isinstance(d, dict) else {}
     except (ValueError, IndexError, UnicodeError):
         return {}
+
+
+# ---- On-device settings (changed on the settings page, kept in flash) ----
+# key -> (label, allowed values, how each value is shown)
+SETTINGS = (
+    ("motion",     "Motion",      ("high", "medium", "low"), ("High", "Medium", "Low")),
+    ("brightness", "Brightness",  (25, 50, 75, 100),         ("25%", "50%", "75%", "100%")),
+    ("awake_s",    "Screen time", (5, 10, 20, 30),           ("5 s", "10 s", "20 s", "30 s")),
+    ("touch_wake", "Tap to wake", (0, 1),                    ("Off", "On")),
+)
+SETTING_KEYS = tuple(s[0] for s in SETTINGS)
+
+# Motion sensitivity. The AM312 has no sensitivity knob, so this is a filter in
+# software: after a motion wake, the sensor must still report motion for this
+# many seconds (or trigger again) before the screen turns on. Anything shorter,
+# such as a pet at the edge of the range or a draught of warm air, sends the
+# board straight back to sleep without lighting the screen or using Wi-Fi.
+# The sensor holds its output for about 2 s after the last movement and the
+# board takes about 1 s to boot, so "medium" filters a single brief movement.
+SENSITIVITY_CONFIRM_S = {"high": 0.0, "medium": 1.5, "low": 3.0}
+
+
+def _nearest(value, allowed):
+    if value in allowed:
+        return value
+    if isinstance(allowed[0], str):
+        return allowed[0]
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return allowed[0]
+    return min(allowed, key=lambda a: abs(a - value))
+
+
+def effective_settings(defaults, saved):
+    """Values saved on the device win over settings.toml defaults.
+    Everything is snapped to an allowed value so the settings page can show it."""
+    out = {}
+    for key, _label, allowed, _names in SETTINGS:
+        value = saved.get(key) if isinstance(saved, dict) and key in saved else defaults.get(key)
+        out[key] = _nearest(value, allowed)
+    return out
+
+
+def next_value(key, value):
+    """The value after `value` for a setting, wrapping around (tap to cycle)."""
+    for k, _label, allowed, _names in SETTINGS:
+        if k == key:
+            v = _nearest(value, allowed)
+            return allowed[(allowed.index(v) + 1) % len(allowed)]
+    raise KeyError(key)
+
+
+def display_value(key, value):
+    for k, _label, allowed, names in SETTINGS:
+        if k == key:
+            return names[allowed.index(_nearest(value, allowed))]
+    raise KeyError(key)
+
+
+def confirm_seconds(sensitivity):
+    return SENSITIVITY_CONFIRM_S.get(sensitivity, SENSITIVITY_CONFIRM_S["medium"])
+
+
+class MotionConfirm:
+    """Decides whether a motion wake is real. Feed it sensor readings.
+
+    Confirmed if motion is still reported after the confirm time, or if the
+    sensor goes quiet and then triggers again inside the window."""
+
+    def __init__(self, confirm_s, t0):
+        self.confirm_s = confirm_s
+        self.t0 = t0
+        self._went_quiet = False
+        self.result = True if confirm_s <= 0 else None   # None = still deciding
+
+    def update(self, active, t):
+        if self.result is not None:
+            return self.result
+        if not active:
+            self._went_quiet = True
+        elif self._went_quiet:
+            self.result = True          # a second, separate movement
+            return True
+        if t - self.t0 >= self.confirm_s:
+            self.result = bool(active)
+        return self.result
+
+
+# ---- Touch gestures ----
+SWIPE_MIN_PX = 70        # horizontal travel for a swipe
+TAP_MAX_PX = 25          # movement allowed for a tap
+TAP_MAX_S = 0.6
+
+
+class Gestures:
+    """Turns raw touch samples into 'left', 'right', ('tap', x, y) events.
+
+    The touch chip reports a finger count and coordinates. On release it may
+    stop updating coordinates, so the last position seen while pressed is used.
+    'left' means the finger moved right-to-left (the next page slides in)."""
+
+    def __init__(self):
+        self._down = False
+        self._x0 = self._y0 = self._x = self._y = 0
+        self._t0 = 0.0
+
+    def update(self, pressed, x, y, t):
+        if pressed:
+            if not self._down:
+                self._down = True
+                self._x0, self._y0, self._t0 = x, y, t
+            self._x, self._y = x, y
+            return None
+        if not self._down:
+            return None
+        self._down = False
+        dx, dy = self._x - self._x0, self._y - self._y0
+        if abs(dx) >= SWIPE_MIN_PX and abs(dx) > 1.5 * abs(dy):
+            return "left" if dx < 0 else "right"
+        if abs(dx) <= TAP_MAX_PX and abs(dy) <= TAP_MAX_PX and t - self._t0 <= TAP_MAX_S:
+            return ("tap", self._x0, self._y0)
+        return None
+
+
+PAGES = ("status", "settings", "debug")
+
+
+def next_page(page, gesture):
+    """Swipe left moves forward (status -> settings -> debug), right moves back."""
+    i = PAGES.index(page) if page in PAGES else 0
+    if gesture == "left":
+        i = min(i + 1, len(PAGES) - 1)
+    elif gesture == "right":
+        i = max(i - 1, 0)
+    return PAGES[i]
+
+
+def signal_word(rssi):
+    if rssi == 0:
+        return "none"
+    if rssi >= -60:
+        return "good"
+    if rssi >= -72:
+        return "fair"
+    return "weak"
+
+
+def debug_lines(i):
+    """Lines for the debug page, from a dict of readings (missing keys show '-')."""
+    g = lambda k, d="-": i.get(k, d) if i.get(k) is not None else d  # noqa: E731
+    age = g("age_s", -1)
+    relay = {True: "on", False: "OFF"}.get(i.get("relay"), "?")
+    rssi = g("rssi", 0)
+    return [
+        "Wi-Fi %s" % g("ssid"),
+        "Signal %d dBm %s" % (rssi, signal_word(rssi)),
+        "IP %s" % g("ip"),
+        "MQTT %s  Relay %s" % ("ok" if i.get("mqtt") else "down", relay),
+        "Update %s" % ("%d s ago" % age if age >= 0 else "never"),
+        "Alarm %s" % str(g("view")).upper(),
+        "Battery %.2f V %d%%" % (g("volts", 0.0), g("pct", -1)),
+        "Wake %s  Boot %d" % (g("wake"), g("boots", 0)),
+        "Motion %d shown %d skip" % (g("shown", 0), g("skipped", 0)),
+        "v%s  %dK free" % (g("fw"), g("mem_k", 0)),
+    ]

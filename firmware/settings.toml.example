@@ -24,9 +24,12 @@ HOMEEGG_TOPIC_CMD = "homeegg/puck/cmd"
 HOMEEGG_TOPIC_STATUS = "homeegg/puck/status"
 
 # ---- Behaviour ----
+# These four can also be changed on the puck (swipe left for Settings).
+# A value changed on the puck wins over the one here.
+HOMEEGG_MOTION_SENSITIVITY = "medium"   # high | medium | low
 HOMEEGG_AWAKE_S = 10            # seconds the screen stays on after a wake
 HOMEEGG_STALE_AFTER_S = 180     # older state shows OFFLINE
-HOMEEGG_BRIGHTNESS = 80         # 0-100
+HOMEEGG_BRIGHTNESS = 75         # 25, 50, 75 or 100
 HOMEEGG_HEARTBEAT_MIN = 360     # report battery every N minutes without the screen (0 = off)
 HOMEEGG_TOUCH_WAKE = 0          # 1 = a tap also wakes it (test on the bench first)
 HOMEEGG_UPDATE_WINDOW_MIN = 10  # how long update mode stays awake

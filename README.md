@@ -25,7 +25,8 @@ HomeEgg puts the answer on the wall, at the door, in under a second.
 - **Shows the alarm state at a glance:** red and locked for **AWAY** or **HOME**, green and unlocked for **OFF**.
 - **Warns about transitions:** an amber pulsing ring with a countdown while the system is arming, and a fast red pulse during an entry delay or an active alarm.
 - **Never shows green when in doubt.** If the relay is down, the data is older than three minutes, or nothing has arrived yet, it shows a gray **OFFLINE** screen instead of a stale "OFF".
-- **Wakes on motion** and sleeps the rest of the time. Expected battery life is around three months per charge (estimate, to be measured).
+- **Wakes on motion** and sleeps the rest of the time, with an adjustable **motion sensitivity** so a passing cat or a warm draught doesn't light it up. Expected battery life is around three months per charge (estimate, to be measured).
+- **Swipe for more:** swipe left for **Settings** (motion sensitivity, brightness, screen time, tap to wake), and again for **Debug** (Wi-Fi, signal, MQTT, battery, wake counts).
 - **Shows its own battery level** on every screen, and reports it over MQTT so it can appear in Home Assistant or Apple Home.
 - **Updates over Wi-Fi.** Edit the Python files from a browser, with no cable.
 - **Read-only by design.** HomeEgg cannot arm or disarm anything. See [Safety](#safety-and-limitations).
@@ -51,7 +52,7 @@ HomeEgg puts the answer on the wall, at the door, in under a second.
 
 Everything is Python: CircuitPython on the puck and standard Python 3 on the relay.
 
-The full contract (topics, payloads, state mapping, timings) is in **[docs/spec.md](docs/spec.md)**.
+The full contract (topics, payloads, state mapping, timings) is in **[docs/spec.md](docs/spec.md)**. The planned no-computer setup flow with Homebridge is in **[docs/linking.md](docs/linking.md)**.
 
 ## The hardware
 
@@ -110,7 +111,7 @@ relay/               Python service for the Homebridge box
 hardware/enclosure/  OpenSCAD source and printable STLs
 tests/               desktop tests for the shared logic (pytest)
 tools/               preview_screens.py renders the screens above
-docs/                spec, hardware, assembly, firmware, parts list
+docs/                spec, linking design, hardware, assembly, firmware, parts list
 ```
 
 ## Development
@@ -123,7 +124,9 @@ pytest tests                    # logic + relay mapping
 python3 tools/preview_screens.py  # regenerate docs/images/screens
 ```
 
-On the device, set `HOMEEGG_DEV_MODE = 1` in `settings.toml` to keep it awake, and watch logs on the serial console. A long press on the screen shows a debug panel (Wi-Fi signal, battery voltage, last update, firmware version).
+On the device, set `HOMEEGG_DEV_MODE = 1` in `settings.toml` to keep it awake, and watch logs on the serial console. Swipe left twice for the Debug page.
+
+<p align="center"><img src="docs/images/screens/pages.png" alt="Status, Settings and Debug pages" width="720"></p>
 
 ## Safety and limitations
 
@@ -142,7 +145,9 @@ On the device, set `HOMEEGG_DEV_MODE = 1` in `settings.toml` to keep it awake, a
 - [ ] First power-on: screen, touch, battery reading, GPIO0 wake
 - [ ] Measure sleep current and confirm battery life
 - [ ] Measure the real board stack height and USB port position; adjust the case
-- [ ] Battery level in Apple Home via homebridge-mqttthing
+- [x] Settings and Debug pages (swipe), motion sensitivity
+- [ ] Homebridge linking: set up a puck with no computer ([design](docs/linking.md))
+- [ ] Pucks in Apple Home (battery and motion sensor)
 - [ ] Photos of the finished build
 
 ## Credits
@@ -156,4 +161,4 @@ HomeEgg is not affiliated with or endorsed by SimpliSafe, Waveshare, Apple or Ho
 
 ## License
 
-To be decided before the first public release.
+[MIT](LICENSE)
