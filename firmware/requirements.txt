@@ -1,0 +1,8 @@
+# CircuitPython libraries for the puck. Install onto the CIRCUITPY drive with:
+#   pip install circup
+#   circup install -r firmware/requirements.txt
+adafruit_minimqtt
+adafruit_display_text
+adafruit_ntp
+adafruit_connection_manager
+adafruit_ticks

@@ -1,0 +1,129 @@
+"""Board hardware: motion sensor, battery, touch, backlight, sleep memory, deep sleep."""
+
+import time
+import alarm
+import analogio
+import board
+import digitalio
+import microcontroller
+
+from homeegg import logic
+
+# The motion sensor drives a 2N7000 transistor that pulls GPIO0 LOW on motion.
+# (GPIO0 is the only free pin that can wake the board; it must idle HIGH so the
+# board starts up normally, hence the transistor.)
+PIR_PIN = microcontroller.pin.GPIO0
+TOUCH_INT_PIN = microcontroller.pin.GPIO16
+BAT_ADC_PIN = microcontroller.pin.GPIO4   # battery through a 200K/100K divider
+
+CST820_ADDR = 0x15
+
+
+class Pir:
+    def __init__(self):
+        self._io = digitalio.DigitalInOut(PIR_PIN)
+        self._io.direction = digitalio.Direction.INPUT
+        self._io.pull = digitalio.Pull.UP
+
+    @property
+    def active(self):
+        return not self._io.value          # LOW = motion
+
+    def wait_until_quiet(self, max_s=6.0):
+        """The AM312 holds its output for ~2 s. Sleeping while it's active
+        would wake the board straight back up."""
+        t0 = time.monotonic()
+        while self.active and time.monotonic() - t0 < max_s:
+            time.sleep(0.05)
+
+    def deinit(self):
+        self._io.deinit()
+
+
+def battery_volts(samples=8):
+    with analogio.AnalogIn(BAT_ADC_PIN) as adc:
+        total = 0
+        for _ in range(samples):
+            total += adc.value
+        raw = total / samples
+        pin_v = raw / 65535 * adc.reference_voltage
+    # x3 for the divider, with Waveshare's calibration factor.
+    return pin_v * 3.0 / 0.992857
+
+
+def set_brightness(fraction):
+    try:
+        board.DISPLAY.brightness = max(0.0, min(1.0, fraction))
+    except (AttributeError, RuntimeError, ValueError):
+        pass
+
+
+class Touch:
+    """Minimal CST820 reader: is a finger on the glass?"""
+
+    def __init__(self):
+        self._i2c = None
+        self._buf = bytearray(6)
+        try:
+            self._i2c = board.I2C()
+            self._write(bytes([0xFE, 0xFF]))   # disable the controller's auto-sleep while awake
+        except Exception as e:  # noqa: BLE001 - touch is optional
+            print("[touch] not available:", e)
+            self._i2c = None
+
+    def _write(self, data):
+        while not self._i2c.try_lock():
+            pass
+        try:
+            self._i2c.writeto(CST820_ADDR, data)
+        finally:
+            self._i2c.unlock()
+
+    def pressed(self):
+        if self._i2c is None:
+            return False
+        if not self._i2c.try_lock():
+            return False
+        try:
+            self._i2c.writeto_then_readfrom(CST820_ADDR, bytes([0x01]), self._buf)
+        except OSError:
+            return False
+        finally:
+            self._i2c.unlock()
+        return self._buf[1] != 0
+
+
+def wake_reason():
+    w = alarm.wake_alarm
+    if w is None:
+        return "power_on"
+    if isinstance(w, alarm.time.TimeAlarm):
+        return "heartbeat"
+    if isinstance(w, alarm.pin.PinAlarm):
+        return "touch" if w.pin == TOUCH_INT_PIN else "motion"
+    return "other"
+
+
+def load_memory():
+    return logic.decode_memory(alarm.sleep_memory)
+
+
+def save_memory(d):
+    try:
+        alarm.sleep_memory[:] = logic.encode_memory(d, len(alarm.sleep_memory))
+    except ValueError as e:
+        print("[mem] not saved:", e)
+
+
+def deep_sleep(pir, heartbeat_min=0, touch_wake=False):
+    """Sleep until motion (or a tap, or the heartbeat timer). Never returns."""
+    pir.wait_until_quiet()
+    pir.deinit()
+    set_brightness(0)
+    alarms = [alarm.pin.PinAlarm(pin=PIR_PIN, value=False, pull=True)]
+    if touch_wake:
+        alarms.append(alarm.pin.PinAlarm(pin=TOUCH_INT_PIN, value=False, pull=True))
+    if heartbeat_min > 0:
+        alarms.append(alarm.time.TimeAlarm(monotonic_time=time.monotonic() + heartbeat_min * 60))
+    print("[power] sleeping")
+    alarm.exit_and_deep_sleep_until_alarms(*alarms)

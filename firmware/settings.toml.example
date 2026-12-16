@@ -1,0 +1,33 @@
+# HomeEgg settings. Copy this file to the CIRCUITPY drive as settings.toml
+# and fill in your values. settings.toml is git-ignored, so passwords stay
+# out of the repository.
+
+# ---- Wi-Fi (CircuitPython connects automatically at boot) ----
+CIRCUITPY_WIFI_SSID = "your-wifi"
+CIRCUITPY_WIFI_PASSWORD = "your-wifi-password"
+
+# ---- Editing files over Wi-Fi (used by update mode) ----
+# With these set, you can open http://homeegg.local while the puck is awake.
+CIRCUITPY_WEB_API_PASSWORD = "pick-a-password"
+CIRCUITPY_WEB_INSTANCE_NAME = "homeegg"
+
+# ---- MQTT broker (Mosquitto on the Homebridge box) ----
+HOMEEGG_MQTT_HOST = "192.168.1.10"
+HOMEEGG_MQTT_PORT = 1883
+HOMEEGG_MQTT_USER = ""
+HOMEEGG_MQTT_PASSWORD = ""
+
+# Topics; must match the relay's settings (relay/homeegg.env)
+HOMEEGG_TOPIC_STATE = "homeegg/alarm/state"
+HOMEEGG_TOPIC_RELAY = "homeegg/relay/status"
+HOMEEGG_TOPIC_CMD = "homeegg/puck/cmd"
+HOMEEGG_TOPIC_STATUS = "homeegg/puck/status"
+
+# ---- Behaviour ----
+HOMEEGG_AWAKE_S = 10            # seconds the screen stays on after a wake
+HOMEEGG_STALE_AFTER_S = 180     # older state shows OFFLINE
+HOMEEGG_BRIGHTNESS = 80         # 0-100
+HOMEEGG_HEARTBEAT_MIN = 360     # report battery every N minutes without the screen (0 = off)
+HOMEEGG_TOUCH_WAKE = 0          # 1 = a tap also wakes it (test on the bench first)
+HOMEEGG_UPDATE_WINDOW_MIN = 10  # how long update mode stays awake
+HOMEEGG_DEV_MODE = 0            # 1 = never sleep (handy at the bench)

@@ -1,0 +1,15 @@
+[Unit]
+Description=HomeEgg relay (SimpliSafe -> MQTT)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=homeegg
+EnvironmentFile=/etc/homeegg/homeegg.env
+ExecStart=/opt/homeegg/venv/bin/python /opt/homeegg/relay/homeegg_relay.py run
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
