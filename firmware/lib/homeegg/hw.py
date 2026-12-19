@@ -232,6 +232,14 @@ def save_memory(d):
         print("[mem] not saved:", e)
 
 
+def device_id():
+    """Short, stable ID for this board (from the chip's unique ID), e.g. 'A1B2C3'."""
+    try:
+        return "".join("%02X" % b for b in microcontroller.cpu.uid[-3:])
+    except (AttributeError, TypeError):
+        return "puck"
+
+
 def load_settings():
     """Settings changed on the device (kept in flash, survive battery changes)."""
     try:

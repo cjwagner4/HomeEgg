@@ -70,6 +70,7 @@ print("[homeegg] v%s wake=%s boots=%d battery=%.2fV (%d%%)" % (__version__, wake
 
 def status_payload(net):
     return {
+        "id": hw.device_id(),
         "battery_pct": pct,
         "battery_v": round(volts, 2),
         "low_battery": 0 <= pct <= 15,

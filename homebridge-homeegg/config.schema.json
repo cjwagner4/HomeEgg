@@ -1,0 +1,73 @@
+{
+  "pluginAlias": "HomeEgg",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "HomeEgg shows your SimpliSafe alarm state on small door pucks. This plugin runs the SimpliSafe relay and adds each puck to Apple Home as a battery and a motion sensor. Setup guide: [README](https://github.com/cjwagner4/HomeEgg/tree/main/homebridge-homeegg#readme).",
+  "footerDisplay": "HomeEgg is read-only: it never arms or disarms your system.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "HomeEgg",
+        "required": true
+      },
+      "mqtt": {
+        "title": "MQTT broker",
+        "type": "object",
+        "properties": {
+          "host": { "title": "Broker address", "type": "string", "default": "localhost", "description": "localhost if Mosquitto runs on this Homebridge box." },
+          "port": { "title": "Port", "type": "integer", "default": 1883 },
+          "username": { "title": "Username", "type": "string", "default": "homeegg" },
+          "password": { "title": "Password", "type": "string", "description": "The Mosquitto password you created for the homeegg user." }
+        }
+      },
+      "relay": {
+        "title": "SimpliSafe relay",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "title": "Relay",
+            "type": "string",
+            "default": "off",
+            "oneOf": [
+              { "title": "Off (run it some other way, or not at all)", "enum": ["off"] },
+              { "title": "Demo (fake alarm states, for testing the puck)", "enum": ["demo"] },
+              { "title": "Run (real SimpliSafe state)", "enum": ["run"] }
+            ]
+          },
+          "demoStep": { "title": "Demo: seconds per state", "type": "integer", "default": 15, "minimum": 3 },
+          "pollSeconds": { "title": "Poll interval (seconds)", "type": "integer", "default": 60, "minimum": 15, "description": "Also the heartbeat that tells pucks the relay is alive." },
+          "systemId": { "title": "SimpliSafe system ID", "type": "string", "description": "Only needed if your account has more than one system." },
+          "python": { "title": "Python", "type": "string", "default": "/opt/homeegg/venv/bin/python" },
+          "script": { "title": "Relay script", "type": "string", "default": "/opt/homeegg/relay/homeegg_relay.py" },
+          "tokenFile": { "title": "SimpliSafe token file", "type": "string", "placeholder": "/var/lib/homebridge/homeegg/simplisafe_token" }
+        }
+      },
+      "topicPrefix": { "title": "MQTT topic prefix", "type": "string", "default": "homeegg" },
+      "showRelayStatus": { "title": "Show a \"HomeEgg Relay\" contact sensor (closed = online)", "type": "boolean", "default": true },
+      "motionResetSeconds": { "title": "Motion stays detected for (seconds)", "type": "integer", "default": 30, "minimum": 5 },
+      "staleHours": { "title": "Mark a puck as not responding after (hours)", "type": "integer", "default": 13, "minimum": 1 }
+    }
+  },
+  "layout": [
+    "name",
+    {
+      "type": "fieldset",
+      "title": "MQTT broker",
+      "items": ["mqtt.host", "mqtt.port", "mqtt.username", { "key": "mqtt.password", "type": "password" }]
+    },
+    {
+      "type": "fieldset",
+      "title": "SimpliSafe relay",
+      "items": ["relay.mode", "relay.demoStep", "relay.pollSeconds", "relay.systemId"]
+    },
+    {
+      "type": "fieldset",
+      "title": "Advanced",
+      "expandable": true,
+      "items": ["relay.python", "relay.script", "relay.tokenFile", "topicPrefix", "showRelayStatus", "motionResetSeconds", "staleHours"]
+    }
+  ]
+}

@@ -107,7 +107,11 @@ sudo -u homeegg bash -c 'set -a; . /etc/homeegg/homeegg.env; \
 
 The relay renews the token on its own after that. Repeat `login` only if SimpliSafe revokes it.
 
-### 3.4 Run as a service
+### 3.4 Run it
+
+**With Homebridge (recommended):** install the [HomeEgg plugin](../homebridge-homeegg/README.md). It starts the relay with Homebridge, restarts it if it stops, shows its log, and adds pucks to Apple Home. Skip the systemd service below.
+
+**Without Homebridge:** run it as a systemd service:
 
 ```bash
 sudo cp relay/homeegg-relay.service /etc/systemd/system/

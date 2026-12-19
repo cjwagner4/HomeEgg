@@ -50,7 +50,7 @@ HomeEgg puts the answer on the wall, at the door, in under a second.
 2. **Mosquitto** holds that retained message, so the puck always gets the latest state the moment it connects.
 3. **The puck** spends almost all its time in deep sleep. When the motion sensor fires, it wakes, draws the last known state from memory instantly, joins Wi-Fi, fetches the current state, updates the screen and goes back to sleep after about ten seconds.
 
-Everything is Python: CircuitPython on the puck and standard Python 3 on the relay.
+The puck and relay are Python (CircuitPython on the puck, Python 3 on the relay). A small Homebridge plugin, in JavaScript because Homebridge requires it, starts the relay and puts each puck in Apple Home.
 
 The full contract (topics, payloads, state mapping, timings) is in **[docs/spec.md](docs/spec.md)**. The planned no-computer setup flow with Homebridge is in **[docs/linking.md](docs/linking.md)**.
 
@@ -73,7 +73,7 @@ Roughly $75 in parts. Full list with links: **[docs/parts-list.md](docs/parts-li
 
 ## Quick start
 
-**1. Set up the relay** on the Homebridge box (details in [docs/spec.md](docs/spec.md#homebridge-host-setup)):
+**1. Set up the relay** on the Homebridge box (details in [docs/spec.md](docs/spec.md#homebridge-host-setup)). With Homebridge, install the [HomeEgg plugin](homebridge-homeegg/README.md) to run it from there and see pucks in Apple Home; otherwise use the systemd service:
 
 ```bash
 sudo apt install mosquitto mosquitto-clients
@@ -105,6 +105,7 @@ firmware/            CircuitPython code for the puck
   code.py            main program (wake, draw, connect, sleep)
   lib/homeegg/       logic, drawing, hardware, network modules
   settings.toml.example
+homebridge-homeegg/  Homebridge plugin: runs the relay, pucks in Apple Home
 relay/               Python service for the Homebridge box
   homeegg_relay.py   login | run | demo | watch
   homeegg-relay.service, homeegg.env.example
@@ -147,7 +148,7 @@ On the device, set `HOMEEGG_DEV_MODE = 1` in `settings.toml` to keep it awake, a
 - [ ] Measure the real board stack height and USB port position; adjust the case
 - [x] Settings and Debug pages (swipe), motion sensitivity
 - [ ] Homebridge linking: set up a puck with no computer ([design](docs/linking.md))
-- [ ] Pucks in Apple Home (battery and motion sensor)
+- [x] Homebridge plugin: runs the relay, pucks in Apple Home (battery and motion)
 - [ ] Photos of the finished build
 
 ## Credits

@@ -1,0 +1,44 @@
+{
+  "name": "homebridge-homeegg",
+  "displayName": "HomeEgg",
+  "version": "0.1.0",
+  "description": "HomeEgg for Homebridge: runs the SimpliSafe relay and shows HomeEgg door pucks (battery and motion) in Apple Home.",
+  "main": "index.js",
+  "license": "MIT",
+  "author": "C.J. Wagner",
+  "homepage": "https://github.com/cjwagner4/HomeEgg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cjwagner4/HomeEgg.git",
+    "directory": "homebridge-homeegg"
+  },
+  "bugs": {
+    "url": "https://github.com/cjwagner4/HomeEgg/issues"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "simplisafe",
+    "mqtt",
+    "esp32"
+  ],
+  "engines": {
+    "homebridge": "^1.8.0 || ^2.0.0",
+    "node": ">=20"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "config.schema.json",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.0"
+  },
+  "devDependencies": {
+    "aedes": "^0.51.0",
+    "hap-nodejs": "^1.1.0"
+  }
+}
