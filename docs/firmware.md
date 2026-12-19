@@ -53,6 +53,12 @@ See [spec section 10](spec.md#10-updating-the-puck). In short: publish `ota` (re
 
 ## Notes
 
+**Board quirks found on CircuitPython 11.0.0** (first bench test, December 2026):
+
+- The hardware I2C bus (`board.I2C()`) finds no devices once the display has started, and closing and reopening it crashes the firmware into safe mode. HomeEgg uses software I2C (`bitbangio`) on the same pins instead; all four chips answer (0x15 touch, 0x20 IO expander, 0x51 clock, 0x6b motion sensor). `firmware/i2ctest.py` is the bench test for this.
+- `board.DISPLAY.brightness` has no effect. HomeEgg drives the backlight on GPIO6 with PWM itself, and holds it low during deep sleep.
+- The touch chip is released from reset by the board at power-on, but HomeEgg pulses its reset line (IO expander pin 1) again at startup to be safe.
+
 - Deep sleep drops the USB connection. That is expected; it is why dev mode exists.
 - The backlight is set to zero first thing at boot and before sleeping, so the screen does not flash.
 - State survives sleep in `alarm.sleep_memory` (with a small header so garbage is ignored). It is lost when the battery is unplugged; the puck then shows OFFLINE until it hears from the relay.

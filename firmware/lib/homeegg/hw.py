@@ -60,11 +60,37 @@ def battery_volts(samples=8):
     return pin_v * 3.0 / 0.992857
 
 
+BACKLIGHT_PIN = getattr(board, "LCD_BACKLIGHT", microcontroller.pin.GPIO6)
+_backlight = None
+
+
 def set_brightness(fraction):
+    """Backlight via PWM on GPIO6. The board turns the backlight fully on at
+    startup and leaves the pin free; board.DISPLAY.brightness does nothing here."""
+    global _backlight
+    fraction = max(0.0, min(1.0, fraction))
     try:
-        board.DISPLAY.brightness = max(0.0, min(1.0, fraction))
-    except (AttributeError, RuntimeError, ValueError):
-        pass
+        if _backlight is None:
+            import pwmio
+            _backlight = pwmio.PWMOut(BACKLIGHT_PIN, frequency=20_000, duty_cycle=0)
+        _backlight.duty_cycle = int(fraction * 65535)
+    except (ValueError, RuntimeError) as e:
+        print("[backlight] PWM unavailable:", e)
+
+
+def _backlight_off_for_sleep():
+    """Release the PWM and hold the pin low through deep sleep, so the screen
+    stays dark instead of glowing (pins otherwise float while asleep)."""
+    global _backlight
+    if _backlight is not None:
+        _backlight.deinit()
+        _backlight = None
+    try:
+        dio = digitalio.DigitalInOut(BACKLIGHT_PIN)
+        dio.switch_to_output(value=False)
+        return [dio]
+    except (ValueError, RuntimeError):
+        return []
 
 
 def open_i2c():
@@ -226,11 +252,14 @@ def deep_sleep(pir, heartbeat_min=0, touch_wake=False):
     """Sleep until motion (or a tap, or the heartbeat timer). Never returns."""
     pir.wait_until_quiet()
     pir.deinit()
-    set_brightness(0)
+    keep = _backlight_off_for_sleep()
     alarms = [alarm.pin.PinAlarm(pin=PIR_PIN, value=False, pull=True)]
     if touch_wake:
         alarms.append(alarm.pin.PinAlarm(pin=TOUCH_INT_PIN, value=False, pull=True))
     if heartbeat_min > 0:
         alarms.append(alarm.time.TimeAlarm(monotonic_time=time.monotonic() + heartbeat_min * 60))
     print("[power] sleeping")
-    alarm.exit_and_deep_sleep_until_alarms(*alarms)
+    try:
+        alarm.exit_and_deep_sleep_until_alarms(*alarms, preserve_dios=keep)
+    except (TypeError, NotImplementedError, ValueError):
+        alarm.exit_and_deep_sleep_until_alarms(*alarms)
