@@ -67,6 +67,24 @@ def set_brightness(fraction):
         pass
 
 
+def open_i2c():
+    """The touch chip and IO expander bus (SCL GPIO7, SDA GPIO15).
+
+    Uses software I2C (bitbangio). On CircuitPython 11.0.0 for this board the
+    hardware bus found no devices after the display started, and re-opening it
+    crashed the firmware, so the hardware I2C peripheral is avoided entirely."""
+    try:
+        import bitbangio
+        return bitbangio.I2C(board.SCL, board.SDA, frequency=100_000)
+    except Exception as e:  # noqa: BLE001
+        print("[i2c] software bus failed (%r); trying board.I2C()" % (e,))
+    try:
+        return board.I2C()
+    except Exception as e:  # noqa: BLE001 - touch is optional
+        print("[i2c] no bus:", e)
+        return None
+
+
 class Touch:
     """Minimal CST820 reader: finger on the glass, and where."""
 
@@ -75,10 +93,8 @@ class Touch:
         self._buf = bytearray(6)
         self._ready = False
         self._errors = 0
-        try:
-            self._i2c = board.I2C()
-        except Exception as e:  # noqa: BLE001 - touch is optional
-            print("[touch] no I2C bus:", e)
+        self._i2c = open_i2c()
+        if self._i2c is None:
             return
         self._scan()
         self._reset_chip()

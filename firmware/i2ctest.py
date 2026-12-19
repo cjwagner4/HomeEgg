@@ -1,13 +1,13 @@
 """Bench test for the I2C bus (touch chip, IO expander). Not part of the puck program.
 
-Copy to CIRCUITPY, stop code.py with Ctrl+C in the serial console, then type:
+Copy to CIRCUITPY, press RESET, stop code.py with Ctrl+C in the serial console, then type:
     import i2ctest
 Touch and swipe the screen while it runs (about 15 seconds).
 """
 
 import time
 import board
-import busio
+import bitbangio
 import digitalio
 
 SCL, SDA = board.SCL, board.SDA
@@ -48,7 +48,7 @@ def recover():
 
 def scan(freq):
     try:
-        i2c = busio.I2C(SCL, SDA, frequency=freq)
+        i2c = bitbangio.I2C(SCL, SDA, frequency=freq)
     except Exception as e:  # noqa: BLE001
         print("[scan %dk] could not open bus: %r" % (freq // 1000, e))
         return None
@@ -60,12 +60,8 @@ def scan(freq):
     return i2c
 
 
-# board.I2C() may already hold the pins; release it so we can test them directly.
-try:
-    board.I2C().deinit()
-except Exception:  # noqa: BLE001
-    pass
-
+# Uses software I2C only. Do not call board.I2C() first: opening and closing the
+# hardware bus crashed CircuitPython 11.0.0 on this board.
 levels("at start")
 i2c = scan(100_000)
 if i2c is not None:
