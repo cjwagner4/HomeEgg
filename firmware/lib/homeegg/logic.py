@@ -332,7 +332,7 @@ def debug_lines(i):
         "Alarm %s" % str(g("view")).upper(),
         "Battery %.2f V %d%%" % (g("volts", 0.0), g("pct", -1)),
         "Wake %s  Boot %d" % (g("wake"), g("boots", 0)),
-        "PIR %s  shown %d skip %d" % ({True: "YES", False: "no"}.get(i.get("pir"), "-"),
+        "PIR %s shown %d skip %d" % ({True: "YES", False: "no"}.get(i.get("pir"), "-"),
                                      g("shown", 0), g("skipped", 0)),
         "v%s  %dK free" % (g("fw"), g("mem_k", 0)),
     ]
