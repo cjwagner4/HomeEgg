@@ -192,6 +192,8 @@ def awake():
     gestures = logic.Gestures()
     was_pressed = False
     last_xy = (0, 0)
+    pir_was = pir.active
+    print("[pir] at start: %s" % ("YES" if pir_was else "no"))
     ui.set_settings(SET)
     start = time.monotonic()
     until = start + SET["awake_s"]
@@ -210,7 +212,11 @@ def awake():
             if ui.page == "debug":
                 ui.set_debug_lines(debug_lines(net))
             last_render = now
-        if pir.active and ui.page == "status":
+        active = pir.active
+        if active != pir_was:
+            print("[pir] %s" % ("YES (motion / pin low)" if active else "no"))
+            pir_was = active
+        if active and ui.page == "status":
             until = min(max(until, now + 3), start + MAX_AWAKE_S)
 
         pressed, x, y = touch.read()
