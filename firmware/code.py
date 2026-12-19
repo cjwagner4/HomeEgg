@@ -145,7 +145,7 @@ def debug_lines(net):
         "age_s": int(time.time() - ts) if ts and time.time() > logic.CLOCK_VALID else -1,
         "view": view, "volts": volts, "pct": pct,
         "wake": wake, "boots": mem["boots"],
-        "shown": mem.get("shown", 0), "skipped": mem.get("skipped", 0),
+        "shown": mem.get("shown", 0), "skipped": mem.get("skipped", 0), "pir": pir.active,
         "fw": __version__, "mem_k": gc.mem_free() // 1024,
     })
 
@@ -202,7 +202,7 @@ def awake():
         if net.take_changed():
             remember(net)
             last_render = 0
-        if now - last_render > (0.5 if ui.page == "status" else 1.0):
+        if now - last_render > (0.5 if ui.page == "status" else 0.3):
             view, left = current_view()
             ui.show(view, left)             # the ring shows the alarm on every page
             if not connected:

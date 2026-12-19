@@ -100,8 +100,9 @@ def test_debug_lines_fit_the_round_screen():
     lines = logic.debug_lines({"ssid": "Wagner-Home-5G", "rssi": -58, "ip": "192.168.100.123", "mqtt": True,
                                "relay": True, "age_s": 12, "view": "away", "volts": 3.97, "pct": 72,
                                "wake": "motion", "boots": 4180, "shown": 1234, "skipped": 567,
-                               "fw": "0.2.0", "mem_k": 2048})
+                               "fw": "0.2.0", "mem_k": 2048, "pir": True})
     assert len(lines) == L.DEBUG_LINES
+    assert lines[8].startswith("PIR YES")
     assert "good" in lines[1] and "AWAY" in lines[5]
     for i, line in enumerate(lines):
         y = L.DEBUG_LINE_Y0 + i * L.DEBUG_LINE_DY
