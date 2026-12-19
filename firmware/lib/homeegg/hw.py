@@ -71,12 +71,23 @@ class Touch:
     def __init__(self):
         self._i2c = None
         self._buf = bytearray(6)
+        self._ready = False
+        self._errors = 0
         try:
             self._i2c = board.I2C()
-            self._write(bytes([0xFE, 0xFF]))   # disable the controller's auto-sleep while awake
         except Exception as e:  # noqa: BLE001 - touch is optional
-            print("[touch] not available:", e)
-            self._i2c = None
+            print("[touch] no I2C bus:", e)
+            return
+        self._ready = self._disable_auto_sleep()
+        print("[touch] ready" if self._ready else "[touch] chip asleep; it will answer once the glass is touched")
+
+    def _disable_auto_sleep(self):
+        """The CST820 dozes and ignores I2C until touched; stop that while we're awake."""
+        try:
+            self._write(bytes([0xFE, 0xFF]))
+            return True
+        except OSError:
+            return False
 
     def _write(self, data):
         while not self._i2c.try_lock():
@@ -94,9 +105,14 @@ class Touch:
             # 0x01: gesture, finger count, X high, X low, Y high, Y low
             self._i2c.writeto_then_readfrom(CST820_ADDR, bytes([0x01]), self._buf)
         except OSError:
+            self._errors += 1
             return False, 0, 0
         finally:
             self._i2c.unlock()
+        if not self._ready:
+            self._ready = self._disable_auto_sleep()
+            if self._ready:
+                print("[touch] chip answered after %d tries" % self._errors)
         b = self._buf
         x = ((b[2] & 0x0F) << 8) | b[3]
         y = ((b[4] & 0x0F) << 8) | b[5]

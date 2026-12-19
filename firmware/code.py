@@ -212,6 +212,8 @@ def awake():
 
         pressed, x, y = touch.read()
         g = gestures.update(pressed, x, y, now)
+        if g:
+            print("[touch]", g)
         if pressed or g:
             until = max(until, now + PAGE_IDLE_S)
         if g in ("left", "right"):
