@@ -171,7 +171,9 @@ def awake():
     hw.set_brightness(SET["brightness"] / 100)
 
     net = Net(CFG, idle=ui.tick)
-    connected = net.connect_wifi() and net.connect_mqtt()
+    wifi_ok = net.connect_wifi()
+    connected = wifi_ok and net.connect_mqtt()
+    problem = "No Wi-Fi" if not wifi_ok else "No hub"   # hub = MQTT broker
     if connected:
         net.sync_time_if_needed(mem)
         net.wait_for_state()
@@ -183,7 +185,7 @@ def awake():
     view, left = current_view()
     ui.show(view, left)
     if not connected:
-        ui.set_note("No Wi-Fi")
+        ui.set_note(problem)
 
     touch = hw.Touch()
     gestures = logic.Gestures()
@@ -201,7 +203,7 @@ def awake():
             view, left = current_view()
             ui.show(view, left)             # the ring shows the alarm on every page
             if not connected:
-                ui.set_note("No Wi-Fi")
+                ui.set_note(problem)
             if ui.page == "debug":
                 ui.set_debug_lines(debug_lines(net))
             last_render = now
