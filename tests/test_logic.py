@@ -80,6 +80,7 @@ def test_battery_curve():
     assert logic.battery_pct_from_volts(3.84) == 50
     assert logic.battery_pct_from_volts(3.20) == 0
     assert logic.battery_pct_from_volts(0.1) == -1
+    assert logic.battery_pct_from_volts(7.09) == -1      # floating pin, no battery
     assert 70 < logic.battery_pct_from_volts(3.97) < 75
     # monotonic
     last = -1

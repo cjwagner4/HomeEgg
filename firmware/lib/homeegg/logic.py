@@ -125,8 +125,10 @@ _CURVE = (
 
 
 def battery_pct_from_volts(v):
-    """Percent from battery voltage, or -1 if no battery seems connected."""
-    if v < 2.5:
+    """Percent from battery voltage, or -1 if no battery seems connected.
+    With no battery plugged in the sense pin floats (readings like 7 V), so
+    anything a single LiPo cell can't produce also means "no battery"."""
+    if v < 2.5 or v > 4.5:
         return -1
     if v <= _CURVE[0][0]:
         return 0
