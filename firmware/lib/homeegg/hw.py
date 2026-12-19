@@ -17,6 +17,8 @@ TOUCH_INT_PIN = microcontroller.pin.GPIO16
 BAT_ADC_PIN = microcontroller.pin.GPIO4   # battery through a 200K/100K divider
 
 CST820_ADDR = 0x15
+TCA9554_ADDR = 0x20       # IO expander; its pin 1 is the touch chip's reset line
+EXIO_TP_RESET = getattr(board, "EXIO_TP_RESET", 1)
 
 # If taps land in the wrong place on the real board, flip these (bench check).
 TOUCH_SWAP_XY = False
@@ -78,8 +80,49 @@ class Touch:
         except Exception as e:  # noqa: BLE001 - touch is optional
             print("[touch] no I2C bus:", e)
             return
+        self._scan()
+        self._reset_chip()
         self._ready = self._disable_auto_sleep()
         print("[touch] ready" if self._ready else "[touch] chip asleep; it will answer once the glass is touched")
+
+    def _scan(self):
+        while not self._i2c.try_lock():
+            pass
+        try:
+            found = self._i2c.scan()
+        finally:
+            self._i2c.unlock()
+        print("[i2c] devices:", ", ".join(hex(a) for a in found) or "none")
+
+    def _expander_rw(self, reg, value=None):
+        while not self._i2c.try_lock():
+            pass
+        try:
+            if value is None:
+                b = bytearray(1)
+                self._i2c.writeto_then_readfrom(TCA9554_ADDR, bytes([reg]), b)
+                return b[0]
+            self._i2c.writeto(TCA9554_ADDR, bytes([reg, value & 0xFF]))
+            return value
+        finally:
+            self._i2c.unlock()
+
+    def _reset_chip(self):
+        """Pulse the touch reset line on the TCA9554 (low, then high), leaving
+        the expander's other pins (LCD reset, LCD chip select) as they are."""
+        bit = 1 << EXIO_TP_RESET
+        try:
+            out = self._expander_rw(0x01)                    # output register
+            cfg = self._expander_rw(0x03)                    # 1 = input, 0 = output
+            self._expander_rw(0x01, out & ~bit)              # reset low
+            self._expander_rw(0x03, cfg & ~bit)              # make it an output
+            time.sleep(0.02)
+            self._expander_rw(0x01, out | bit)               # release reset
+            time.sleep(0.1)                                  # chip boots
+            print("[touch] reset pulsed (expander out %02x -> %02x, cfg %02x -> %02x)"
+                  % (out, out | bit, cfg, cfg & ~bit))
+        except OSError as e:
+            print("[touch] could not reach the IO expander:", e)
 
     def _disable_auto_sleep(self):
         """The CST820 dozes and ignores I2C until touched; stop that while we're awake."""
