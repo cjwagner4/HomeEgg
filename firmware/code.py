@@ -189,6 +189,8 @@ def awake():
 
     touch = hw.Touch()
     gestures = logic.Gestures()
+    was_pressed = False
+    last_xy = (0, 0)
     ui.set_settings(SET)
     start = time.monotonic()
     until = start + SET["awake_s"]
@@ -211,9 +213,16 @@ def awake():
             until = min(max(until, now + 3), start + MAX_AWAKE_S)
 
         pressed, x, y = touch.read()
+        if pressed and not was_pressed:
+            print("[touch] down at %d,%d" % (x, y))
+        elif was_pressed and not pressed:
+            print("[touch] up, last seen at %d,%d" % (last_xy[0], last_xy[1]))
+        if pressed:
+            last_xy = (x, y)
+        was_pressed = pressed
         g = gestures.update(pressed, x, y, now)
         if g:
-            print("[touch]", g)
+            print("[touch] gesture:", g)
         if pressed or g:
             until = max(until, now + PAGE_IDLE_S)
         if g in ("left", "right"):
@@ -221,6 +230,7 @@ def awake():
             if page != ui.page:
                 ui.set_page(page)
                 last_render = 0
+                print("[ui] page:", page)
         elif g and g[0] == "tap" and ui.page == "settings":
             row = L.row_at(g[1], g[2])
             if row is not None:
