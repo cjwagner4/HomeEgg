@@ -193,7 +193,9 @@ def awake():
     was_pressed = False
     last_xy = (0, 0)
     pir_was = pir.active
-    print("[pir] at start: %s" % ("YES" if pir_was else "no"))
+    motion_events = 0
+    last_pir_log = 0
+    print("[pir] at start: %s" % ("MOTION" if pir_was else "quiet"))
     ui.set_settings(SET)
     start = time.monotonic()
     until = start + SET["awake_s"]
@@ -214,8 +216,13 @@ def awake():
             last_render = now
         active = pir.active
         if active != pir_was:
-            print("[pir] %s" % ("YES (motion / pin low)" if active else "no"))
+            print("[pir] %s" % ("MOTION (pin 12 low)" if active else "quiet (pin 12 high)"))
             pir_was = active
+            if active:
+                motion_events += 1
+        if CFG["dev_mode"] and now - last_pir_log >= 2:
+            print("[pir] now: %s  events: %d" % ("MOTION" if active else "quiet", motion_events))
+            last_pir_log = now
         if active and ui.page == "status":
             until = min(max(until, now + 3), start + MAX_AWAKE_S)
 
