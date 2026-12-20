@@ -73,6 +73,25 @@ The 2N7000 inverts the signal:
 
 A side effect: someone standing in front of the puck while it powers on could make it boot into download mode. Unplug and replug if the screen stays dark after a battery change.
 
+### Alternative: PN2222 (or S8050) NPN transistor
+
+Common starter kits include NPN transistors instead of the 2N7000. They work the same way, with two extra parts:
+
+| From | To |
+|---|---|
+| Sensor OUT | **100 kΩ** resistor, then the transistor's **base** (middle leg) |
+| Transistor **emitter** (left leg, flat side facing you) | GND |
+| Transistor **collector** (right leg) | Pin 12, GPIO0 |
+| **10 µF** capacitor | Base to GND (long leg / + on the base side) |
+
+The capacitor matters. At power-up the AM312 briefly drives its output high. Without the capacitor the transistor pulls GPIO0 low while the chip is choosing its boot mode, and the board starts in download mode (dark screen, no CIRCUITPY drive). The capacitor delays the transistor by about 0.2 s, so the board boots first. Wake-up from motion is delayed by the same fraction of a second.
+
+### Confirmed on the bench (December 2026)
+
+- The UART connector's 4-pin cable: **red = 3V3, black = GND, orange = TXD, yellow = RXD** (measured).
+- On the 12-pin cable, **black is pin 1** and **grey is pin 12** at the opposite end.
+- The HW-740 AM312 board: with the dome up and the side with the small chip and "HW-740" facing you, pins are **+, OUT, -** from left to right. Its output is weak; it cannot pull GPIO0 low against the BOOT pull-up on its own, so the transistor is required.
+
 ### Battery polarity
 
 JST 1.25 batteries are not standardised. Before plugging in, check that the battery's **red** wire lines up with the **+** mark next to the board's battery header. If it is reversed, cut and re-terminate with one of the spare pigtails (wires swapped). Reversed polarity can destroy the charger.
